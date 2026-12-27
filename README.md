@@ -1,51 +1,62 @@
 # toml-parser
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/Trysac/u528-toml-parser/actions/workflows/ci.yml/badge.svg)](https://github.com/Trysac/u528-toml-parser/actions/workflows/ci.yml)
+TOML 1.0 parser and writer in C++20 with exact error positions, typed access and round trips that keep the order of keys.
 
-TOML 1.0 parser and writer in C++20 with exact error positions, typed access and round trips that keep the order of keys
-
-## Problem
-
-Describe in two or three sentences the concrete problem this utility solves, who hits it, and what
-they do today without it. Replace this paragraph when the first real feature lands.
+Configuration errors such as a repeated key should name the line, and many small parsers accept files that the standard forbids. This library follows the TOML 1.0.0 rules for redefinition (inline tables and dotted-key tables are closed) and reports the line and column of every error.
 
 ## Install
 
-A C++20 library built with CMake. Until it is published to a vcpkg registry, add this repository
-at a release tag as a subdirectory (or through `FetchContent`) and link its target:
+The package is not published. Use it from the repository with CMake:
 
 ```cmake
 add_subdirectory(u528-toml-parser)
-target_link_libraries(app PRIVATE trysac::toml_parser)
+target_link_libraries(my_app PRIVATE trysac::toml_parser)
 ```
 
-Requires a C++20 compiler and CMake 3.29 or newer. No dependencies outside the C++ standard
-library.
+It needs a C++20 compiler and has no runtime dependencies.
 
 ## Usage
 
 ```cpp
-#include <trysac/toml_parser/text.hpp>
+#include <iostream>
+#include "trysac/toml_parser/toml.hpp"
 
-// normalize trims surrounding whitespace and lower-cases the text.
-auto name = trysac::toml_parser::normalize("  Hello World ");  // "hello world"
-
-// Blank input is rejected explicitly instead of returning an empty string.
-trysac::toml_parser::normalize("   ");  // throws BlankInputError ("input is blank")
+int main() {
+  const auto table = toml::parse("[server]\nport = 8080");
+  std::cout << table.at_path("server.port").as_int().value() << '\n';
+  std::cout << toml::write(table);
+}
 ```
 
-## Documentation
+## Public API
 
-- [Architecture](docs/ARCHITECTURE.md) and [decisions](docs/decisions/)
-- [Testing](docs/TESTING.md) and [security](docs/SECURITY.md)
-- [Project record](docs/PROJECT.md) and [stack](docs/STACK.md)
-- [Changelog](CHANGELOG.md) and [contributing guide](CONTRIBUTING.md)
+Namespace `trysac::toml_parser`, alias `toml`.
+
+- `parse(text, options)` returns a `Table`. Keys keep their order.
+- `write(table)` returns TOML text. Plain values are written first, then sub-tables; keys keep their order inside each group and are quoted only when needed. `parse(write(t)) == t`.
+- `to_tagged_json(table)` returns the tagged JSON format of toml-test, for example `{"a":{"type":"integer","value":"1"}}`.
+- `Table::at_path("a.b")` returns a `Value`. Paths are split on dots and go through tables only; an absent path gives a missing value. `as_int()` and the other typed accessors return `std::optional`.
+- Table equality ignores key order.
+- `ParseError` (derived from `std::invalid_argument`): `line()`, `column()` (counted in code points), `code()` returning `toml.parse_error`. Raised for invalid UTF-8, control characters, bare carriage returns, invalid escapes, duplicate keys, redefinitions of inline or dotted-key tables, malformed values, integers outside 64 bits, and input or nesting beyond the limits below.
+- `WriteError` (derived from `std::invalid_argument`): `code()` returning `toml.write_error`. Raised when a value is nested deeper than 512 levels or a missing value is written.
+- `ParseOptions`: `max_depth` (default 128) bounds nesting of arrays, inline tables, table headers and dotted keys; `max_input_bytes` (default 16 MiB) bounds the input size. Both are checked before any value is built.
+- Comments are not kept by the parser or the writer.
+
+## Conformance
+
+The toml-test suite (v2.2.0) is run only by tests tagged `[conformance]` in CI, from an archive pinned by SHA-256 (`ci/conformance-setup.sh`). It was not run for this version; no conformance result is claimed. A few hand-written cases always run with the unit tests.
 
 ## How to verify
 
-Run `make ci` from the repository root. It runs the same gate as the factory and CI, and it must pass before a pull request.
+```sh
+cmake -P scripts/configure.cmake
+cmake -P scripts/check.cmake
+```
+
+CI additionally runs `bash ci/conformance-setup.sh` and the tests with `FABRICA_CI=1`.
+
+Security notes are in [docs/SECURITY.md](docs/SECURITY.md).
 
 ## License
 
-[MIT](LICENSE) (c) 2026 Miguel Gomez
+MIT.

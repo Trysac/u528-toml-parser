@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added a TOML 1.0 parser and writer (`toml::parse`, `toml::write`, `to_tagged_json`) with exact error positions, depth and size limits, typed access and a toml-test conformance tier.
 - Initial project structure from the factory utility template.

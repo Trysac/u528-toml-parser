@@ -1,30 +1,25 @@
 # Architecture
 
-## Purpose
+`toml-parser` is a single C++20 library with no dependencies beyond the standard library.
 
-`toml-parser` is a small, dependency-free C++20 library: TOML 1.0 parser and writer in C++20 with exact error positions, typed access and round trips that keep the order of keys
+## Components
 
-## Shape
+- `include/trysac/toml_parser/toml.hpp`: public API (`Table`, `Value`, the local date and time types, `ParseOptions`, `ParseError`, `WriteError`, `parse`, `write`, `to_tagged_json`).
+- `src/toml.cpp`: the implementation.
+  - A validation pass rejects invalid UTF-8, control characters and bare carriage returns, reporting the position of each error.
+  - The parser reads key/value pairs and headers into an internal node tree. Each table node records whether it was created by a header, by dotted keys, or is a closed inline table. These flags implement the TOML 1.0 redefinition rules.
+  - Values are parsed with an explicit stack of open arrays and inline tables, and the node tree is converted to the public `Table` with an explicit post-order stack.
+  - The writer emits plain values first, then `[table]` and `[[array]]` sections. The tagged JSON emitter follows the toml-test format. Both use explicit stacks.
 
-```text
-caller code --> include/trysac/toml_parser/*.hpp (namespace trysac::toml_parser)
-                    |
-                    +-- src/*.cpp: pure functions; no I/O, no global mutable state
-                    +-- anonymous-namespace helpers and private headers under src/ (optional)
-```
+## Limits
 
-- **Public API**: every declaration of the public headers under `include/`. Code in `src/` and in
-  anonymous namespaces may change without a major version.
-- **Errors**: invalid input throws a `std::invalid_argument` subclass of the library (such as
-  `BlankInputError`) documented with `@throws`. The library never prints or exits.
-- **Side effects**: none. If a feature needs I/O, accept a `std::istream&`, a `std::span` or a small
-  interface instead of opening resources, and record the choice in an ADR.
-
-## Quality contract
-
-`scripts/check.cmake` is the single definition of the gates; `fabrica.json` tells the factory and
-CI how to run it. See [TESTING.md](TESTING.md).
+- `ParseOptions::max_input_bytes` (default 16 MiB) bounds the input. `ParseOptions::max_depth` (default 128) bounds nesting, so deep input is an error and not a stack overflow. The parser caps `max_depth` at 511.
+- `Value` and `Table` refuse nesting deeper than 512 levels with `std::length_error`.
+- The writer and the JSON emitter refuse nesting deeper than 512 with `WriteError`.
+- Error messages quote at most 60 characters of a key.
 
 ## Decisions
 
-Architecture decisions are recorded in [decisions/](decisions/) as numbered ADRs.
+- Table equality ignores key order, because the writer groups plain values before sub-tables. Order is kept in parse results and within each group of the writer output.
+- Columns count code points; lines count `\n`.
+- Paths in `at_path` are split on dots and go through tables only.
