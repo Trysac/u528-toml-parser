@@ -551,6 +551,24 @@ TEST_CASE("deep values copy and destroy without overflowing the stack", "[write]
   }
   tp::Value copy = deep;
   CHECK(copy == deep);
+
+  // Assignment over a deep value, and self-assignment, keep the tree intact.
+  tp::Value other{tp::Array{}};
+  other = deep;
+  CHECK(other == deep);
+  const tp::Value& alias = other;
+  other = alias;
+  CHECK(other == deep);
+}
+
+TEST_CASE("copying a scalar value keeps its alternative", "[write]") {
+  const tp::Value text{std::string{"x"}};
+  tp::Value copy = text;
+  CHECK(copy == text);
+  copy = tp::Value{std::int64_t{7}};
+  CHECK(copy != text);
+  copy = text;
+  CHECK(copy == text);
 }
 
 TEST_CASE("writer depth limit is 512 levels", "[write]") {

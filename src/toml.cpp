@@ -14,6 +14,7 @@
 #include <system_error>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace trysac::toml_parser {
@@ -159,7 +160,15 @@ void Value::copy_tree(Value& dst, const Value& src) {
         stack.emplace_back(&table->values_.at(i), &out.values_.at(i));
       }
     } else {
-      to->data_ = from->data_;
+      // Scalars only: Array and Table are handled above, so no Value copy is instantiated here.
+      std::visit(
+          [to](const auto& alt) {
+            using Alt = std::decay_t<decltype(alt)>;
+            if constexpr (!std::is_same_v<Alt, Array> && !std::is_same_v<Alt, Table>) {
+              to->data_.template emplace<Alt>(alt);
+            }
+          },
+          from->data_);
     }
   }
 }
